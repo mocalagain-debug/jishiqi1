@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>趣味吃饭计时器 - 逼真蚕食版</title>
+    <style>
+        :root {
+            --bg-color: #f8fafc;
+            --primary-color: #059669;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        .container {
+            width: 100%;
+            max-width: 450px;
+            height: 100vh;
+            background: #fff;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 30px;
+            z-index: 10;
+        }
+        .screen.active { display: flex; }
+
+        /* 主菜单样式 */
+        h1 { color: #1e293b; margin-bottom: 8px; font-size: 26px; font-weight: 800; }
+        .subtitle { color: #64748b; margin-bottom: 30px; font-size: 14px; }
+        .mode-options { display: flex; flex-direction: column; gap: 12px; margin-bottom: 35px; width: 100%; }
+        .mode-btn {
+            width: 100%; padding: 18px; border: 2px solid #e2e8f0; border-radius: 16px;
+            background: #fff; cursor: pointer; transition: all 0.25s ease;
+            font-size: 16px; font-weight: bold; text-align: left; padding-left: 25px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02);
+            -webkit-tap-highlight-color: transparent;
+        }
+        .mode-btn.selected {
+            border-color: var(--primary-color); background: #f0fdf4; color: var(--primary-color);
+            transform: translateX(4px); box-shadow: 0 10px 15px -3px rgba(5, 150, 105, 0.1);
+        }
+        .time-input-box { margin-bottom: 40px; text-align: center; width: 100%; }
+        .time-input-box label { display: block; margin-bottom: 12px; color: #475569; font-weight: 500; }
+        .time-input-box input {
+            width: 140px; padding: 12px; font-size: 28px; border: 2px solid #cbd5e1;
+            border-radius: 14px; text-align: center; outline: none; transition: border 0.2s;
+            font-weight: bold; color: #1e293b;
+        }
+        .time-input-box input:focus { border-color: var(--primary-color); }
+        .start-btn {
+            width: 100%; padding: 16px; background: var(--primary-color); color: white;
+            border: none; border-radius: 16px; font-size: 18px; font-weight: bold; cursor: pointer;
+            box-shadow: 0 4px 14px rgba(5, 150, 105, 0.3); transition: all 0.2s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 顶部控制栏 */
+        .timer-header {
+            position: absolute; top: 24px; left: 0; width: 100%;
+            display: flex; justify-content: space-between; padding: 0 24px; 
+            z-index: 9999;
+            pointer-events: none;
+        }
+        .nav-btn {
+            padding: 10px 18px; background: rgba(255, 255, 255, 0.9); border: 1px solid rgba(0,0,0,0.1);
+            border-radius: 20px; cursor: pointer; font-size: 14px; font-weight: 600; color: #334155;
+            backdrop-filter: blur(8px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); transition: all 0.2s;
+            pointer-events: auto;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .nav-btn:active { transform: scale(0.95); }
+        .time-display {
+            font-size: 52px; font-weight: 800; color: #0f172a; margin-top: 15px; 
+            z-index: 90; pointer-events: none;
+            letter-spacing: -1px; text-shadow: 0 2px 10px rgba(255,255,255,0.6);
+        }
+
+        /* 画布与各屏幕底色 */
+        .game-canvas { width: 100%; height: 100%; display: block; z-index: 1; }
+        #sea-screen { background: linear-gradient(to bottom, #e0f2fe 0%, #bae6fd 100%); }
+        #block-screen { background: #0f172a; padding: 0; }
+        #caterpillar-screen { background: #fefcbf; padding: 0; } 
+
+        /* 海水上涨专有样式 */
+        .sea-container {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 0%;
+            background: linear-gradient(to bottom, #0284c7 0%, #0369a1 100%);
+            transition: height 1s linear;
+            z-index: 5;
+        }
+        .waves-wrapper { position: absolute; top: -45px; left: 0; width: 100%; height: 50px; }
+        .editorial-wave { position: absolute; width: 200%; height: 100%; top: 0; left: 0; fill: #0284c7; }
+        .wave1 { animation: wave-swim 7s cubic-bezier(.55,.5,.45,.5) infinite; opacity: 0.3; fill: #38bdf8;}
+        .wave2 { animation: wave-swim 10s cubic-bezier(.55,.5,.45,.5) infinite; opacity: 0.5; fill: #0ea5e9; animation-delay: -2s;}
+        .wave3 { animation: wave-swim 4s cubic-bezier(.55,.5,.45,.5) infinite; fill: #0284c7; animation-delay: -1s;}
+        @keyframes wave-swim { 0% { transform: translate3d(-50%, 0, 0); } 100% { transform: translate3d(0, 0, 0); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- 1. 主菜单 -->
+    <div id="menu-screen" class="screen active">
+        <h1>吃饭计时器 🍽️</h1>
+        <div class="subtitle">趣味习惯养成管理工具</div>
+        <div class="mode-options">
+            <button id="btn-sea" class="mode-btn selected" onclick="selectMode('sea')">🌊 模式一：海水潮汐</button>
+            <button id="btn-block" class="mode-btn" onclick="selectMode('block')">🧱 模式二：掉落的方块</button>
+            <button id="btn-caterpillar" class="mode-btn" onclick="selectMode('caterpillar')">🐛 模式三：看谁吃的快</button>
+        </div>
+        <div class="time-input-box">
+            <label>设定倒计时时间 (分钟)</label>
+            <input type="number" id="time-input" value="1" min="1" max="99">
+        </div>
+        <button class="start-btn" onclick="startTimer()">开始计时</button>
+    </div>
+
+    <!-- 2. 界面一：海水上涨 -->
+    <div id="sea-screen" class="screen">
+        <div class="timer-header">
+            <button class="nav-btn" onclick="goBack()">← 返回</button>
+            <div class="time-display" id="sea-time">00:00</div>
+            <button class="nav-btn" id="sea-pause-btn" onclick="togglePause()">暂停</button>
+        </div>
+        <div class="sea-container" id="sea-water">
+            <div class="waves-wrapper">
+                <svg class="editorial-wave" xmlns="http://www.w3.org/2000/svg" viewBox="0 24 150 28" preserveAspectRatio="none">
+                    <defs><path id="gentle-wave" d="M-160 44c30 0 58-18 88-18s58 18 88 18 58-18 88-18 58 18 88 18v44h-352z"/></defs>
+                    <g class="wave-parallax">
+                        <use href="#gentle-wave" x="48" y="0" class="wave1" />
+                        <use href="#gentle-wave" x="48" y="3" class="wave2" />
+                        <use href="#gentle-wave" x="48" y="5" class="wave3" />
+                    </g>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 界面二：掉落的方块 -->
+    <div id="block-screen" class="screen">
+        <div class="timer-header">
+            <button class="nav-btn" onclick="goBack()">← 返回</button>
+            <div class="time-display" id="block-time" style="color: #fff; text-shadow: none;">00:00</div>
+            <button class="nav-btn" id="block-pause-btn" onclick="togglePause()">暂停</button>
+        </div>
+        <canvas id="block-canvas" class="game-canvas"></canvas>
+    </div>
+
+    <!-- 4. 界面三：看谁吃的快（真实饱满蚕食版） -->
+    <div id="caterpillar-screen" class="screen">
+        <div class="timer-header">
+            <button class="nav-btn" onclick="goBack()">← 返回</button>
+            <div class="time-display" id="caterpillar-time" style="color: #166534; text-shadow: none;">00:00</div>
+            <button class="nav-btn" id="caterpillar-pause-btn" onclick="togglePause()">暂停</button>
+        </div>
+        <canvas id="caterpillar-canvas" class="game-canvas"></canvas>
+    </div>
+</div>
+
+<script>
+    let currentMode = 'sea'; 
+    let totalSeconds = 0;
+    let remainingSeconds = 0;
+    let timerInterval = null;
+    let isPaused = false;
+    let animationId = null;
+
+    // 模式二变量
+    const blockCanvas = document.getElementById('block-canvas');
+    const blockCtx = blockCanvas.getContext('2d');
+    const BLOCK_SIZE = 15;
+    let bCols, bRows;
+    let blockGrid = [];
+    let activeFallingBlocks = []; 
+    let blockSpawnInterval = 100;
+    let lastBlockSpawnTime = 0;
+
+    // 模式三变量
+    const cpCanvas = document.getElementById('caterpillar-canvas');
+    const cpCtx = cpCanvas.getContext('2d');
+    let cpTimeOffset = 0; 
+
+    function selectMode(mode) {
+        currentMode = mode;
+        document.getElementById('btn-sea').classList.remove('selected');
+        document.getElementById('btn-block').classList.remove('selected');
+        document.getElementById('btn-caterpillar').classList.remove('selected');
+        
+        if(mode === 'sea') document.getElementById('btn-sea').classList.add('selected');
+        else if(mode === 'block') document.getElementById('btn-block').classList.add('selected');
+        else document.getElementById('btn-caterpillar').classList.add('selected');
+    }
+
+    function startTimer() {
+        const inputMinutes = parseInt(document.getElementById('time-input').value) || 1;
+        totalSeconds = inputMinutes * 60;
+        remainingSeconds = totalSeconds;
+        isPaused = false;
+        
+        document.getElementById('menu-screen').classList.remove('active');
+        
+        if (currentMode === 'sea') {
+            document.getElementById('sea-screen').classList.add('active');
+            document.getElementById('sea-pause-btn').innerText = "暂停";
+            updateSeaUI();
+        } else if (currentMode === 'block') {
+            document.getElementById('block-screen').classList.add('active');
+            document.getElementById('block-pause-btn').innerText = "暂停";
+            initBlockGame();
+        } else {
+            document.getElementById('caterpillar-screen').classList.add('active');
+            document.getElementById('caterpillar-pause-btn').innerText = "暂停";
+            initCaterpillarGame();
+        }
+
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            if (!isPaused) {
+                remainingSeconds--;
+                if (currentMode === 'sea') updateSeaUI();
+                else if (currentMode === 'block') updateBlockTimeUI();
+                else updateCaterpillarTimeUI();
+
+                if (remainingSeconds <= 0) endTimer(true);
+            }
+        }, 1000);
+    }
+
+    function togglePause() {
+        isPaused = !isPaused;
+        document.getElementById('sea-pause-btn').innerText = isPaused ? "继续" : "暂停";
+        document.getElementById('block-pause-btn').innerText = isPaused ? "继续" : "暂停";
+        document.getElementById('caterpillar-pause-btn').innerText = isPaused ? "继续" : "暂停";
+    }
+
+    function goBack() {
+        clearInterval(timerInterval);
+        cancelAnimationFrame(animationId);
+        document.getElementById('sea-screen').classList.remove('active');
+        document.getElementById('block-screen').classList.remove('active');
+        document.getElementById('caterpillar-screen').classList.remove('active');
+        document.getElementById('menu-screen').classList.add('active');
+    }
+
+    function endTimer(isFinished) {
+        clearInterval(timerInterval);
+        cancelAnimationFrame(animationId);
+        if(isFinished) {
+            let msg = "时间到！";
+            if(currentMode === 'sea') msg = "🌊 时间到！潮汐已全部涨满！";
+            if(currentMode === 'block') msg = "🧱 屏幕已全部填满，用餐时间到！";
+            if(currentMode === 'caterpillar') msg = "🐛 哇！大树叶已经全部被消灭光啦！";
+            alert(msg);
+        }
+        goBack();
+    }
+
+    function formatTime(sec) {
+        const m = Math.floor(sec / 60).toString().padStart(2, '0');
+        const s = (sec % 60).toString().padStart(2, '0');
+        return `${m}:${s}`;
+    }
+
+    function updateSeaUI() {
+        document.getElementById('sea-time').innerText = formatTime(remainingSeconds);
+        const progress = ((totalSeconds - remainingSeconds) / totalSeconds) * 100;
+        document.getElementById('sea-water').style.height = `${progress}%`;
+    }
+    function updateBlockTimeUI() { document.getElementById('block-time').innerText = formatTime(remainingSeconds); }
+    function updateCaterpillarTimeUI() { document.getElementById('caterpillar-time').innerText = formatTime(remainingSeconds); }
+
+
+    /* =================== 模式二：掉落的方块 =================== */
+    function initBlockGame() {
+        blockCanvas.width = blockCanvas.parentElement.clientWidth;
+        blockCanvas.height = blockCanvas.parentElement.clientHeight;
+        bCols = Math.floor(blockCanvas.width / BLOCK_SIZE);
+        bRows = Math.floor(blockCanvas.height / BLOCK_SIZE);
+        updateBlockTimeUI();
+        
+        blockGrid = Array(bRows).fill(0).map(() => Array(bCols).fill(0));
+        activeFallingBlocks = [];
+        lastBlockSpawnTime = Date.now();
+        blockSpawnInterval = (totalSeconds * 1000) / (bCols * bRows);
+
+        cancelAnimationFrame(animationId);
+        blockLoop();
+    }
+
+    function blockLoop() {
+        if (!isPaused) {
+            let now = Date.now();
+            if (now - lastBlockSpawnTime > blockSpawnInterval) {
+                let randomCol = Math.floor(Math.random() * bCols);
+                activeFallingBlocks.push({ x: randomCol, y: 0 });
+                lastBlockSpawnTime = now;
+            }
+            for (let i = activeFallingBlocks.length - 1; i >= 0; i--) {
+                let p = activeFallingBlocks[i];
+                if (p.y >= bRows - 1 || blockGrid[p.y + 1][p.x] === 1) {
+                    blockGrid[p.y][p.x] = 1;
+                    activeFallingBlocks.splice(i, 1);
+                } else { p.y++; }
+            }
+            const progress = (totalSeconds - remainingSeconds) / totalSeconds;
+            const targetFilledCells = Math.floor(progress * bCols * bRows);
+            let currentFilledCells = 0;
+            for(let r=0; r<bRows; r++) {
+                for(let c=0; c<bCols; c++) { if(blockGrid[r][c] === 1) currentFilledCells++; }
+            }
+            let cellsToFill = targetFilledCells - currentFilledCells;
+            if (cellsToFill > 0) {
+                for (let r = bRows - 1; r >= 0 && cellsToFill > 0; r--) {
+                    for (let c = 0; c < bCols && cellsToFill > 0; c++) {
+                        if (blockGrid[r][c] === 0) { blockGrid[r][c] = 1; cellsToFill--; }
+                    }
+                }
+            }
+        }
+        blockCtx.clearRect(0, 0, blockCanvas.width, blockCanvas.height);
+        for(let r=0; r<bRows; r++) {
+            for(let c=0; c<bCols; c++) {
+                if(blockGrid[r][c] === 1) {
+                    blockCtx.fillStyle = `hsl(${(r/bRows)*60 + 200}, 75%, 50%)`;
+                    blockCtx.fillRect(c * BLOCK_SIZE, r * BLOCK_SIZE, BLOCK_SIZE - 1, BLOCK_SIZE - 1);
+                }
+            }
+        }
+        blockCtx.fillStyle = '#38bdf8';
+        for(let p of activeFallingBlocks) { blockCtx.fillRect(p.x * BLOCK_SIZE, p.y * BLOCK_SIZE, BLOCK_SIZE - 1, BLOCK_SIZE - 1); }
+        animationId = requestAnimationFrame(blockLoop);
+    }
+
+
+    /* =================== 模式三：真·静态不晃动逼真大树叶 =================== */
+    function initCaterpillarGame() {
+        cpCanvas.width = cpCanvas.parentElement.clientWidth;
+        cpCanvas.height = cpCanvas.parentElement.clientHeight;
+        updateCaterpillarTimeUI();
+        cpTimeOffset = 0;
+
+        cancelAnimationFrame(animationId);
+        caterpillarLoop();
+    }
+
+    function caterpillarLoop() {
+        if (!isPaused) {
+            cpTimeOffset += 0.12; 
+        }
+
+        cpCtx.clearRect(0, 0, cpCanvas.width, cpCanvas.height);
+
+        const timeRatio = remainingSeconds / totalSeconds;
+        const passedRatio = 1.0 - timeRatio; 
+
+        const w = cpCanvas.width;
+        const h = cpCanvas.height;
+
+        // 【坚固稳定的树叶基础定位】
+        const leafOriginX = w / 2 - 30;  
+        const centerY = h / 2 + 30;
+        const leafFullLength = 220;      
+        const leafHeight = 110;          
+
+        // 啃咬切割线稳步推进，不再受任何抖动系数干扰
+        const currentBiteLineX = leafOriginX + (leafFullLength * passedRatio);
+
+        // ============ 1. 绘制逼真静态大树叶 ============
+        if (timeRatio > 0) {
+            cpCtx.save();
+            
+            // 逼真原木色主叶柄
+            cpCtx.beginPath();
+            cpCtx.moveTo(leafOriginX, centerY);
+            cpCtx.lineTo(leafOriginX + leafFullLength + 25, centerY + 4);
+            cpCtx.strokeStyle = "#78350f"; 
+            cpCtx.lineWidth = 5;
+            cpCtx.lineCap = "round";
+            cpCtx.stroke();
+
+            // 绘制逼真生态绿树叶主体（路径保持绝对静止）
+            cpCtx.beginPath();
+            cpCtx.moveTo(leafOriginX, centerY);
+            cpCtx.quadraticCurveTo(leafOriginX + leafFullLength * 0.4, centerY - leafHeight, leafOriginX + leafFullLength, centerY - 8);
+            cpCtx.lineTo(leafOriginX + leafFullLength + 15, centerY + 5);
+            cpCtx.quadraticCurveTo(leafOriginX + leafFullLength * 0.4, centerY + leafHeight, leafOriginX, centerY);
+            
+            // 引入真实植物特有的深浅森林绿渐变
+            let leafGrad = cpCtx.createLinearGradient(leafOriginX, centerY - leafHeight, leafOriginX + leafFullLength, centerY + leafHeight);
+            leafGrad.addColorStop(0, "#22c55e"); // 迎光鲜绿
+            leafGrad.addColorStop(0.5, "#15803d"); // 饱满常青绿
+            leafGrad.addColorStop(1, "#166534"); // 阴影深绿
+            cpCtx.fillStyle = leafGrad;
+            cpCtx.fill();
+
+            // 绘制精细固定的侧叶脉
+            cpCtx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+            cpCtx.lineWidth = 2;
+            for (let j = 1; j <= 6; j++) {
+                let veinX = leafOriginX + (leafFullLength * (j / 7));
+                cpCtx.beginPath();
+                cpCtx.moveTo(veinX, centerY);
+                cpCtx.lineTo(veinX + 18, centerY - (leafHeight * 0.55) * (1 - j*0.05));
+                cpCtx.moveTo(veinX, centerY);
+                cpCtx.lineTo(veinX + 18, centerY + (leafHeight * 0.55) * (1 - j*0.05));
+                cpCtx.stroke();
+            }
+
+            // 【核心重构：无缝橡皮擦遮罩，绝不晃动】
+            cpCtx.globalCompositeOperation = "destination-out";
+            cpCtx.beginPath();
+            
+            // 擦除咬线左侧全部叶片
+            cpCtx.rect(leafOriginX - 60, centerY - leafHeight - 30, (leafFullLength * passedRatio) + 60, leafHeight * 2 + 60);
+            cpCtx.fillStyle = "#000";
+            cpCtx.fill();
+
+            // 绘制静态稳定的半圆型连续咬痕，彻底删除了涉及 cpTimeOffset 的动态扰动
+            cpCtx.beginPath();
+            for (let hOffset = -leafHeight; hOffset <= leafHeight; hOffset += 16) {
+                // 使用纯粹的固定数学规律（基于 hOffset 衍生的高低落差），创造错落有致但绝不乱晃的咬痕
+                let singleBiteRadius = 15 + Math.sin(hOffset * 0.1) * 3;
+                let biteCenterX = currentBiteLineX - 4 + Math.cos(hOffset * 0.5) * 2;
+                cpCtx.arc(biteCenterX, centerY + hOffset, singleBiteRadius, 0, Math.PI * 2);
+            }
+            cpCtx.fill();
+
+            cpCtx.restore();
+        }
+
+        // ============ 2. 绘制色彩逼真、蠕动顺畅的毛毛虫 ============
+        cpCtx.save();
+        
+        const segments = 6;
+        const r = 18; 
+
+        let mouthWobbleSin = Math.sin(cpTimeOffset * 3.5);
+        let isMouthOpen = mouthWobbleSin > 0;
+
+        for (let i = segments - 1; i >= 0; i--) {
+            let bodyAnimate = Math.sin(cpTimeOffset - i * 0.7);
+            
+            // 虫子根据绝对无抖动的 currentBiteLineX 锚定身形
+            let segX = currentBiteLineX - (i * r * 1.35) - 15 + (bodyAnimate * 3);
+            let segY = centerY + (bodyAnimate * 7);
+
+            cpCtx.beginPath();
+            cpCtx.arc(segX, segY, r, 0, Math.PI * 2);
+
+            if (i === 0) {
+                // 头部采用高级深翠绿径向渐变，使其呈现通透圆润的立体感
+                let headGrad = cpCtx.createRadialGradient(segX - 4, segY - 5, 2, segX, segY, r);
+                headGrad.addColorStop(0, "#4ade80"); // 头部高光
+                headGrad.addColorStop(0.6, "#16a34a"); 
+                headGrad.addColorStop(1, "#14532d"); // 边缘暗部
+                cpCtx.fillStyle = headGrad;
+                cpCtx.fill();
+
+                // 标志性深色立体触角
+                cpCtx.lineWidth = 3.5;
+                cpCtx.strokeStyle = "#14532d";
+                cpCtx.lineCap = "round";
+                cpCtx.beginPath();
+                cpCtx.moveTo(segX, segY - r + 3);
+                cpCtx.quadraticCurveTo(segX + 5, segY - r - 8, segX + 11, segY - r - 12);
+                cpCtx.stroke();
+                // 触角顶端鲜红小球
+                cpCtx.beginPath();
+                cpCtx.arc(segX + 11, segY - r - 12, 4, 0, Math.PI * 2);
+                cpCtx.fillStyle = "#dc2626";
+                cpCtx.fill();
+
+                // 逼真黑亮的大眼睛
+                let eyeX = segX + 7; let eyeY = segY - 4;
+                cpCtx.beginPath(); cpCtx.arc(eyeX, eyeY, 4, 0, Math.PI * 2);
+                cpCtx.fillStyle = "#fff"; cpCtx.fill();
+                cpCtx.beginPath(); cpCtx.arc(eyeX + 1, eyeY, 2.2, 0, Math.PI * 2);
+                cpCtx.fillStyle = "#0f172a"; cpCtx.fill();
+
+                // 精巧的咀嚼嘴
+                cpCtx.beginPath();
+                if (isMouthOpen && timeRatio > 0) {
+                    cpCtx.moveTo(segX + 11, segY + 2);
+                    cpCtx.lineTo(segX + 20, segY - 2);
+                    cpCtx.lineTo(segX + 14, segY + 5);
+                    cpCtx.lineTo(segX + 20, segY + 11);
+                    cpCtx.closePath();
+                    cpCtx.fillStyle = "#450a0a";
+                    cpCtx.fill();
+                } else {
+                    cpCtx.moveTo(segX + 11, segY + 5);
+                    cpCtx.lineTo(segX + 19, segY + 5);
+                    cpCtx.strokeStyle = "#0f172a";
+                    cpCtx.lineWidth = 3;
+                    cpCtx.stroke();
+                }
+
+            } else {
+                // 身体各节采用交替错落的生态绿，配合高光，极大提升写实质感
+                let bodyGrad = cpCtx.createRadialGradient(segX - 5, segY - 5, 2, segX, segY, r);
+                if (i % 2 === 0) {
+                    bodyGrad.addColorStop(0, "#86efac"); // 浅绿节间
+                    bodyGrad.addColorStop(0.7, "#16a34a");
+                    bodyGrad.addColorStop(1, "#14532d");
+                } else {
+                    bodyGrad.addColorStop(0, "#4ade80"); // 饱满节肉
+                    bodyGrad.addColorStop(0.7, "#15803d");
+                    bodyGrad.addColorStop(1, "#164e63");
+                }
+                cpCtx.fillStyle = bodyGrad;
+                cpCtx.fill();
+
+                // 虫体侧面逼真的亮黄色微型呼吸孔斑点
+                cpCtx.beginPath();
+                cpCtx.arc(segX - 1, segY - r + 8, 1.8, 0, Math.PI * 2);
+                cpCtx.fillStyle = "#f59e0b";
+                cpCtx.fill();
+
+                // 腹足（脚丫）
+                let walkOffset = Math.cos(cpTimeOffset - i * 0.7) * 2.5;
+                cpCtx.beginPath();
+                cpCtx.arc(segX - 3 + walkOffset, segY + r - 1, 3, 0, Math.PI * 2);
+                cpCtx.arc(segX + 3 - walkOffset, segY + r - 1, 3, 0, Math.PI * 2);
+                cpCtx.fillStyle = "#14532d";
+                cpCtx.fill();
+            }
+        }
+
+        cpCtx.restore();
+
+        animationId = requestAnimationFrame(caterpillarLoop);
+    }
+</script>
+</body>
+</html>
